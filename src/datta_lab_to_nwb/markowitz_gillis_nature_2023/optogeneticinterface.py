@@ -9,6 +9,7 @@ from pynwb.file import NWBFile
 from pynwb.core import DynamicTableRegion
 from pynwb.ophys import RoiResponseSeries
 from pynwb.ogen import OptogeneticSeries
+from pynwb.epoch import TimeIntervals
 from .basedattainterface import BaseDattaInterface, GROUP_CODE_TO_SUBJECT
 from neuroconv.utils import load_dict_from_file
 from neuroconv.tools import nwb_helpers
@@ -157,6 +158,27 @@ class OptogeneticInterface(BaseDattaInterface):
             timestamps=H5DataIO(timestamps, compression=True),
         )
         nwbfile.add_stimulus(ogen_series)
+
+        detection_indices = np.where(session_df.feedback_status.isin([0, 1]))[0]
+        if len(detection_indices) == 0:  # baseline and habituation sessions have no detections
+            return nwbfile
+        detections = TimeIntervals(
+            name="target_syllable_detections",
+            description=(
+                "Online detections of the target syllable(s) during closed-loop stimulation. Each interval starts at "
+                "a detection and lasts the stimulation duration. Detections without stimulation are catch trials."
+            ),
+        )
+        detections.add_column(name="stimulated", description="Whether stimulation was delivered on this detection.")
+        stim_duration_s = metadata["Optogenetics"]["stim_duration_s"]
+        for index in detection_indices:
+            start_time = session_timestamps[index]
+            detections.add_interval(
+                start_time=start_time,
+                stop_time=start_time + stim_duration_s,
+                stimulated=bool(session_df.feedback_status[index] == 1),
+            )
+        nwbfile.add_time_intervals(detections)
 
         return nwbfile
 
