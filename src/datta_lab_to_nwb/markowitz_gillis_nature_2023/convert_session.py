@@ -138,6 +138,16 @@ def session_to_nwb(
     paper_metadata_path = Path(__file__).parent / "markowitz_gillis_nature_2023_metadata.yaml"
     paper_metadata = load_dict_from_file(paper_metadata_path)
     metadata = dict_deep_update(metadata, paper_metadata)
+    if "Optogenetic" in source_data and experiment_type != "velocity-modulation":
+        session_types = converter.data_interface_objects["Optogenetic"].get_session_types()
+        id2sorted_index = metadata["BehavioralSyllable"]["id2sorted_index"]
+        target_types = sorted(
+            (id2sorted_index[target_syllable], session_type) for target_syllable, session_type in session_types.items()
+        )
+        metadata["NWBFile"]["session_description"] = " ".join(
+            [f"{metadata['NWBFile']['session_description'].strip()}."]
+            + [f"Target syllable {target_index}: {session_type}." for target_index, session_type in target_types]
+        )
 
     # Run conversion
     converter.run_conversion(
