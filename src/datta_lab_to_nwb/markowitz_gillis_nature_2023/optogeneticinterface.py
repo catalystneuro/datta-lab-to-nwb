@@ -15,7 +15,17 @@ from neuroconv.utils import load_dict_from_file
 from neuroconv.tools import nwb_helpers
 from hdmf.backends.hdf5.h5_utils import H5DataIO
 
-# Local
+# The closed-loop parquet's session_number for each target syllable, over the three-day schedule of baseline,
+# stimulation and post-stimulation days (two sessions per day).
+NO_TARGET_SYLLABLE = -5  # placeholder target in sessions without a target syllable
+SESSION_NUMBER_TO_SESSION_TYPE = {
+    -1: "baseline",
+    0: "baseline",
+    1: "stimulation",
+    2: "stimulation",
+    3: "post-stimulation",
+    4: "post-stimulation",
+}
 
 
 class OptogeneticInterface(BaseDattaInterface):
@@ -107,6 +117,18 @@ class OptogeneticInterface(BaseDattaInterface):
             aligned_starting_time = 2700  # See Methods: Closed-loop velocity modulation experiments
             self.set_aligned_starting_time(aligned_starting_time=aligned_starting_time)
         return self.aligned_timestamps
+
+    def get_session_types(self) -> dict:
+        """Map each target syllable id of the session to its session type."""
+        session_df = pd.read_parquet(
+            self.source_data["file_path"],
+            columns=["uuid", "target_syllable", "session_number"],
+            filters=[("uuid", "==", self.source_data["session_uuid"]), ("target_syllable", "!=", NO_TARGET_SYLLABLE)],
+        ).drop_duplicates()
+        return {
+            target_syllable: SESSION_NUMBER_TO_SESSION_TYPE[session_number]
+            for target_syllable, session_number in zip(session_df["target_syllable"], session_df["session_number"])
+        }
 
     def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict, velocity_modulation: bool = False) -> None:
         session_timestamps = self.align_timestamps(metadata=metadata, velocity_modulation=velocity_modulation)
