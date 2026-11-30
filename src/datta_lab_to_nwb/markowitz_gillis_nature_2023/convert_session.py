@@ -1,13 +1,11 @@
 """Primary script to run to convert an entire session for of data using the NWBConverter."""
 
 import math
-import shutil
 import traceback
 from pathlib import Path
 from typing import Union, Literal
 
 from neuroconv.utils import dict_deep_update, load_dict_from_file
-from pynwb import NWBHDF5IO
 
 from datta_lab_to_nwb.markowitz_gillis_nature_2023.nwbconverter import DattaNWBConverter
 
@@ -21,21 +19,21 @@ def _safe_session_to_nwb(
     session_uuid: str,
     processed_path: Union[str, Path],
     raw_path: Union[str, Path, None],
-    output_dir_path: Union[str, Path],
+    nwbfile_path: Union[str, Path],
     experiment_type: Literal["reinforcement", "photometry", "reinforcement-photometry", "velocity-modulation"],
     log_file_path: Path,
     processed_only: bool = False,
-    stub_test: bool = False,
+    published_videos: Union[dict, None] = None,
 ):
     try:
         session_to_nwb(
             session_uuid=session_uuid,
             processed_path=processed_path,
             raw_path=raw_path,
-            output_dir_path=output_dir_path,
+            nwbfile_path=nwbfile_path,
             experiment_type=experiment_type,
             processed_only=processed_only,
-            stub_test=stub_test,
+            published_videos=published_videos,
         )
     except Exception as exception:
         with open(file=log_file_path, mode="w") as io:
@@ -46,21 +44,22 @@ def session_to_nwb(
     session_uuid: str,
     processed_path: Union[str, Path],
     raw_path: Union[str, Path, None],
-    output_dir_path: Union[str, Path],
+    nwbfile_path: Union[str, Path],
     experiment_type: Literal["reinforcement", "photometry", "reinforcement-photometry", "velocity-modulation"],
     processed_only: bool = False,
-    stub_test: bool = False,
+    published_videos: Union[dict, None] = None,
 ):
+    """
+    published_videos maps a video name ("depth_video", "ir_video") to the path, relative to the NWB file, of that
+    session's video already on DANDI; it is used when the video file is not in the raw folder.
+    """
+    published_videos = published_videos or {}
     processed_path = Path(processed_path)
-    output_dir_path = Path(output_dir_path)
-    if stub_test:
-        output_dir_path = output_dir_path / "nwb_stub"
-    output_dir_path.mkdir(parents=True, exist_ok=True)
-    session_id = f"{experiment_type}-{session_uuid}"
-
-    nwbfile_path = output_dir_path / f"{session_id}.nwb"
+    nwbfile_path = Path(nwbfile_path)
     if nwbfile_path.exists():
         return
+    nwbfile_path.parent.mkdir(parents=True, exist_ok=True)
+    session_id = f"{experiment_type}-{session_uuid}"
 
     photometry_path = processed_path / "dlight_raw_data/dlight_photometry_processed_full.parquet"
     if experiment_type == "velocity-modulation":
@@ -126,6 +125,8 @@ def session_to_nwb(
             )
             conversion_options["MoseqExtract"] = {}
             conversion_options["DepthVideo"] = {}
+            if "depth_video" in published_videos:
+                source_data["DepthVideo"]["external_file"] = published_videos["depth_video"]
             if has_photometry:
                 source_data["IRVideo"] = dict(
                     data_path=str(raw_path / "ir.avi"),
@@ -134,6 +135,8 @@ def session_to_nwb(
                     alignment_path=alignment_path,
                 )
                 conversion_options["IRVideo"] = {}
+                if "ir_video" in published_videos:
+                    source_data["IRVideo"]["external_file"] = published_videos["ir_video"]
 
     converter = DattaNWBConverter(source_data=source_data)
     metadata = converter.get_metadata()
@@ -165,7 +168,7 @@ def session_to_nwb(
                 "Excluded from the paper's photometry analyses: fails the quality criteria (maximum dF/F at most "
                 f"{MIN_SIGNAL_MAX}% or dLight-reference correlation at least {MAX_SIGNAL_REFERENCE_CORR})."
             )
-    if has_reinforcement and session_metadata["exclude"]:
+    if experiment_type in ("reinforcement", "reinforcement-photometry") and session_metadata["exclude"]:
         exclusion_notes.append("Excluded from the paper's analyses (lab exclude flag).")
     if exclusion_notes:
         metadata["NWBFile"]["notes"] = " ".join(exclusion_notes)
@@ -177,60 +180,17 @@ def session_to_nwb(
 
 
 if __name__ == "__main__":
-    # Parameters for conversion
-    processed_path = Path("/Volumes/T7/CatalystNeuro/NWB/Datta/dopamine-reinforces-spontaneous-behavior")
-    raw_rp_path = Path("/Volumes/T7/CatalystNeuro/NWB/Datta/xtra_raw/session_20210215162554-455929")
-    raw_velocity_path = Path("/Volumes/T7/CatalystNeuro/NWB/Datta/xtra_raw/velocity_modulation")
-    output_dir_path = Path("/Volumes/T7/CatalystNeuro/NWB/Datta/conversion_nwb/")
-    if output_dir_path.exists():
-        shutil.rmtree(
-            output_dir_path, ignore_errors=True
-        )  # ignore errors due to MacOS race condition (https://github.com/python/cpython/issues/81441)
-    stub_test = False
-
-    # Example UUIDs
-    dls_dlight_1_example = "18dc5ad5-13f0-4297-8b21-75d434770e57"
-    photometry_examples = [dls_dlight_1_example]
-    reinforcement_example = "dcf0767a-b75d-4c79-a242-84dd5b5cdd00"
-    excitation_example = "380d4711-85a6-4672-ad48-76e91607c41f"
-    excitation_pulsed_example = "be01945e-c6d0-4bca-bd56-4d4466d9d832"
-    reinforcement_examples = [reinforcement_example, excitation_example, excitation_pulsed_example]
-    figure1d_example = "2891f649-4fbd-4119-a807-b8ef507edfab"
-    pulsed_photometry_example = "b8360fcd-acfd-4414-9e67-ba0dc5c979a8"
-    excitation_photometry_example = "95bec433-2242-4276-b8a5-6d069afa3910"
-    reinforcement_photometry_examples = [figure1d_example, pulsed_photometry_example, excitation_photometry_example]
-    raw_rp_example = "b814a426-7ec9-440e-baaa-105ba27a5fa6"
-    velocity_modulation_example = "c621e134-50ec-4e8b-8175-a8c023d92789"
-    duplicated_session_example = "1c5441a6-aee8-44ff-999d-6f0787ad4632"
-
-    experiment_type2example_sessions = {
-        "reinforcement-photometry": [raw_rp_example],
-        "velocity-modulation": [velocity_modulation_example],
-        "reinforcement": [duplicated_session_example],
-    }
-    experiment_type2raw_path = {
-        "reinforcement-photometry": raw_rp_path,
-        "velocity-modulation": raw_velocity_path,
-        "reinforcement": "",
-    }
-    for experiment_type, example_sessions in experiment_type2example_sessions.items():
-        if experiment_type == "reinforcement":
-            processed_only = True
-        else:
-            processed_only = False
-        for example_session in example_sessions:
-            session_to_nwb(
-                session_uuid="0fc7bbac-adee-46d8-897a-213a56983ebe",
-                processed_path=processed_path,
-                raw_path=experiment_type2raw_path[experiment_type],
-                output_dir_path=output_dir_path,
-                experiment_type=experiment_type,
-                processed_only=processed_only,
-                stub_test=stub_test,
-            )
-    with NWBHDF5IO(output_dir_path / f"reinforcement-photometry-{raw_rp_example}.nwb", "r") as io:
-        nwbfile = io.read()
-
-    # nwbfile_path = output_dir_path / f"{figure1d_example}.nwb"
-    # paper_metadata_path = Path(__file__).parent / "markowitz_gillis_nature_2023_metadata.yaml"
-    # reproduce_figures.reproduce_fig1d(nwbfile_path, paper_metadata_path)
+    processed_path = Path("/Volumes/T7/CatalystNeuro/Datta/dopamine-reinforces-spontaneous-behavior")
+    raw_path = Path(
+        "/Volumes/T7/CatalystNeuro/Datta/_aggregate_results_arhmm_photometry_06/session_20211216131420-073334"
+    )
+    output_dir_path = Path("/Volumes/T7/CatalystNeuro/Datta/conversion_nwb")
+    session_uuid = "cd6a419f-5fba-41bf-90ef-99eeceea37c2"
+    experiment_type = "photometry"
+    session_to_nwb(
+        session_uuid=session_uuid,
+        processed_path=processed_path,
+        raw_path=raw_path,
+        nwbfile_path=output_dir_path / f"{experiment_type}-{session_uuid}.nwb",
+        experiment_type=experiment_type,
+    )
