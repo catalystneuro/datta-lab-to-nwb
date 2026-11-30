@@ -7,6 +7,7 @@ import numpy as np
 
 from pynwb.file import NWBFile
 from pynwb.ophys import RoiResponseSeries
+from hdmf.common import DynamicTable
 from neuroconv.tools import nwb_helpers
 from neuroconv.utils import FilePathType
 from hdmf.backends.hdf5.h5_utils import H5DataIO
@@ -123,3 +124,18 @@ class FiberPhotometryInterface(RawFiberPhotometryInterface):
         ophys_module.add(reference_series)
         ophys_module.add(reference_fit_series)
         ophys_module.add(uv_reference_fit_series)
+
+        quality_metrics = DynamicTable(
+            name="PhotometryQualityMetrics",
+            description="The lab's quality metrics of this session's dLight recording.",
+        )
+        quality_metric_descriptions = dict(
+            signal_max="Maximum dF/F of the dLight (470 nm) signal, in percent.",
+            reference_max="Maximum dF/F of the isosbestic (405 nm) reference, in percent.",
+            signal_reference_corr="Correlation between the dLight signal and the reference.",
+            snr="Signal-to-noise ratio of the dLight signal.",
+        )
+        for name, description in quality_metric_descriptions.items():
+            quality_metrics.add_column(name=name, description=description)
+        quality_metrics.add_row(**{name: metadata["FiberPhotometry"][name] for name in quality_metric_descriptions})
+        ophys_module.add(quality_metrics)

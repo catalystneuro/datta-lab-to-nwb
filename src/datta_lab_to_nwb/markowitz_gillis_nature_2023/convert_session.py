@@ -1,5 +1,6 @@
 """Primary script to run to convert an entire session for of data using the NWBConverter."""
 
+import math
 import shutil
 import traceback
 from pathlib import Path
@@ -9,6 +10,10 @@ from neuroconv.utils import dict_deep_update, load_dict_from_file
 from pynwb import NWBHDF5IO
 
 from datta_lab_to_nwb.markowitz_gillis_nature_2023.nwbconverter import DattaNWBConverter
+
+# Photometry quality criteria (Methods): maximum dF/F above 1.5% and dLight-reference correlation below 0.6.
+MIN_SIGNAL_MAX = 1.5
+MAX_SIGNAL_REFERENCE_CORR = 0.6
 
 
 def _safe_session_to_nwb(
@@ -147,6 +152,23 @@ def session_to_nwb(
             [f"{metadata['NWBFile']['session_description'].strip()}."]
             + [f"Target syllable {target_index}: {' and '.join(types)}." for target_index, types in target_types]
         )
+
+    exclusion_notes = []
+    if has_photometry:
+        if math.isnan(session_metadata["signal_max"]):
+            exclusion_notes.append("Excluded from the paper's photometry analyses: no dLight data.")
+        elif not (
+            session_metadata["signal_max"] > MIN_SIGNAL_MAX
+            and session_metadata["signal_reference_corr"] < MAX_SIGNAL_REFERENCE_CORR
+        ):
+            exclusion_notes.append(
+                "Excluded from the paper's photometry analyses: fails the quality criteria (maximum dF/F at most "
+                f"{MIN_SIGNAL_MAX}% or dLight-reference correlation at least {MAX_SIGNAL_REFERENCE_CORR})."
+            )
+    if has_reinforcement and session_metadata["exclude"]:
+        exclusion_notes.append("Excluded from the paper's analyses (lab exclude flag).")
+    if exclusion_notes:
+        metadata["NWBFile"]["notes"] = " ".join(exclusion_notes)
 
     # Run conversion
     converter.run_conversion(
