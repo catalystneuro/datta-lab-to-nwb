@@ -57,6 +57,7 @@ def main():
     output_path = Path(__file__).parent / "published_sessions.json"
     with open(file=output_path, mode="w") as io:
         json.dump(obj=published_sessions, fp=io, indent=1)
+        io.write("\n")
 
 
 if __name__ == "__main__":

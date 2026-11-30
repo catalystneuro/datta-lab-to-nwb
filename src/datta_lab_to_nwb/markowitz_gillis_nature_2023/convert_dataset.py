@@ -79,6 +79,9 @@ def get_session_jobs(
         for session_uuid in session_metadata:
             if session_uuid not in all_processed_uuids:
                 continue
+            # 17 reinforcement-photometry sessions have no rows in the photometry parquet and no quality metrics.
+            if experiment_type == "reinforcement-photometry" and "signal_max" not in session_metadata[session_uuid]:
+                continue
             session_id = f"{experiment_type}-{session_uuid}"
             if session_id in published_sessions:
                 nwbfile_path = output_dir_path / published_sessions[session_id]["path"]
