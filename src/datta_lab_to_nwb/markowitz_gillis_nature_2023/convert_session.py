@@ -142,11 +142,11 @@ def session_to_nwb(
         session_types = converter.data_interface_objects["Optogenetic"].get_session_types()
         id2sorted_index = metadata["BehavioralSyllable"]["id2sorted_index"]
         target_types = sorted(
-            (id2sorted_index[target_syllable], session_type) for target_syllable, session_type in session_types.items()
+            (id2sorted_index[target_syllable], types) for target_syllable, types in session_types.items()
         )
         metadata["NWBFile"]["session_description"] = " ".join(
             [f"{metadata['NWBFile']['session_description'].strip()}."]
-            + [f"Target syllable {target_index}: {session_type}." for target_index, session_type in target_types]
+            + [f"Target syllable {target_index}: {' and '.join(types)}." for target_index, types in target_types]
         )
 
     # Run conversion

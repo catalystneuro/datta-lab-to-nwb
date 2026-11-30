@@ -64,7 +64,7 @@ class BehavioralSyllableInterface(BaseDattaInterface):
             columns=["timestamp", "uuid"],
             filters=filters,
         )
-        return np.sort(session_df["timestamp"].to_numpy(), kind="stable")
+        return np.unique(session_df["timestamp"].to_numpy())
 
     def align_timestamps(self, metadata: dict, reinforcement: bool = False) -> np.ndarray:
         timestamps = self.get_original_timestamps(metadata=metadata, reinforcement=reinforcement)
@@ -90,11 +90,15 @@ class BehavioralSyllableInterface(BaseDattaInterface):
             ]
         else:
             filters = [("uuid", "==", self.source_data["session_uuid"])]
-        session_df = pd.read_parquet(
-            self.source_data["file_path"],
-            columns=columns,
-            filters=filters,
-        ).sort_values("timestamp", kind="stable", ignore_index=True)
+        session_df = (
+            pd.read_parquet(
+                self.source_data["file_path"],
+                columns=columns,
+                filters=filters,
+            )
+            .drop_duplicates("timestamp")
+            .sort_values("timestamp", kind="stable", ignore_index=True)
+        )
         timestamps = self.align_timestamps(metadata=metadata, reinforcement=reinforcement)
         # Add Syllable Data
         sorted_pseudoindex2name = metadata["BehavioralSyllable"]["sorted_pseudoindex2name"]

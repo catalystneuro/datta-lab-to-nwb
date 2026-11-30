@@ -103,7 +103,7 @@ class OptogeneticInterface(BaseDattaInterface):
                 ("target_syllable", "==", metadata["Optogenetics"]["target_syllable"][0]),
             ],
         )
-        return np.sort(session_df["timestamp"].to_numpy(), kind="stable")
+        return np.unique(session_df["timestamp"].to_numpy())
 
     def align_timestamps(self, metadata: dict, velocity_modulation: bool) -> np.ndarray:
         timestamps = self.get_original_timestamps(metadata=metadata)
@@ -119,27 +119,38 @@ class OptogeneticInterface(BaseDattaInterface):
         return self.aligned_timestamps
 
     def get_session_types(self) -> dict:
-        """Map each target syllable id of the session to its session type."""
-        session_df = pd.read_parquet(
-            self.source_data["file_path"],
-            columns=["uuid", "target_syllable", "session_number"],
-            filters=[("uuid", "==", self.source_data["session_uuid"]), ("target_syllable", "!=", NO_TARGET_SYLLABLE)],
-        ).drop_duplicates()
-        return {
-            target_syllable: SESSION_NUMBER_TO_SESSION_TYPE[session_number]
-            for target_syllable, session_number in zip(session_df["target_syllable"], session_df["session_number"])
-        }
+        """Map each target syllable id of the session to its session types, in schedule order."""
+        session_df = (
+            pd.read_parquet(
+                self.source_data["file_path"],
+                columns=["uuid", "target_syllable", "session_number"],
+                filters=[
+                    ("uuid", "==", self.source_data["session_uuid"]),
+                    ("target_syllable", "!=", NO_TARGET_SYLLABLE),
+                ],
+            )
+            .drop_duplicates()
+            .sort_values("session_number")
+        )
+        session_types = {}
+        for target_syllable, session_number in zip(session_df["target_syllable"], session_df["session_number"]):
+            session_types.setdefault(target_syllable, []).append(SESSION_NUMBER_TO_SESSION_TYPE[session_number])
+        return session_types
 
     def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict, velocity_modulation: bool = False) -> None:
         session_timestamps = self.align_timestamps(metadata=metadata, velocity_modulation=velocity_modulation)
-        session_df = pd.read_parquet(
-            self.source_data["file_path"],
-            columns=self.source_data["columns"],
-            filters=[
-                ("uuid", "==", self.source_data["session_uuid"]),
-                ("target_syllable", "==", metadata["Optogenetics"]["target_syllable"][0]),
-            ],
-        ).sort_values("timestamp", kind="stable", ignore_index=True)
+        session_df = (
+            pd.read_parquet(
+                self.source_data["file_path"],
+                columns=self.source_data["columns"],
+                filters=[
+                    ("uuid", "==", self.source_data["session_uuid"]),
+                    ("target_syllable", "==", metadata["Optogenetics"]["target_syllable"][0]),
+                ],
+            )
+            .drop_duplicates("timestamp")
+            .sort_values("timestamp", kind="stable", ignore_index=True)
+        )
 
         # Reconstruct optogenetic series from feedback status
         if pd.isnull(metadata["Optogenetics"]["stim_frequency_Hz"]):  # cts stim
