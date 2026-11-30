@@ -80,7 +80,6 @@ def session_to_nwb(
     conversion_options = dict(BehavioralSyllable={})
     if has_reinforcement:
         source_data["Optogenetic"] = dict(file_path=str(optoda_path), **common_source_data)
-        conversion_options["BehavioralSyllable"] = dict(reinforcement=True)
         behavioral_syllable_path = optoda_path
     if has_photometry:
         source_data["FiberPhotometry"] = dict(file_path=str(photometry_path), **common_source_data)
