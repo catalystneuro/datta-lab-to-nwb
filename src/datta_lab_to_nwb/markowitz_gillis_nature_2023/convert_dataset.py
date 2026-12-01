@@ -5,7 +5,6 @@ their videos on DANDI, so the folder can be uploaded over the published NWB file
 written to a separate folder, to be named with `dandi organize`.
 """
 
-import argparse
 import json
 from pathlib import Path
 from typing import Union
@@ -133,19 +132,17 @@ def dataset_to_nwb(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--processed-path", required=True, help="The dopamine-reinforces-spontaneous-behavior folder.")
-    parser.add_argument("--raw-dir-path", required=True, help="The folder holding the _aggregate_results_* folders.")
-    parser.add_argument("--output-dir-path", required=True, help="Local DANDI:000559 folder for published sessions.")
-    parser.add_argument("--new-sessions-dir-path", required=True, help="Folder for sessions not yet on DANDI.")
-    parser.add_argument("--log-dir-path", required=True, help="Folder for one error log per failed session.")
-    parser.add_argument("--number-of-jobs", type=int, default=1)
-    arguments = parser.parse_args()
+    processed_path = Path("/Volumes/T7/CatalystNeuro/Datta/dopamine-reinforces-spontaneous-behavior")
+    raw_dir_path = Path("/Volumes/T7/CatalystNeuro/Datta")
+    reconversion_path = Path("/Users/pauladkisson/DattaReconversion")
+    output_dir_path = reconversion_path / "000559"
+    new_sessions_dir_path = reconversion_path / "new_sessions"
+    log_dir_path = reconversion_path / "logs"
     dataset_to_nwb(
-        processed_path=arguments.processed_path,
-        raw_dir_path=arguments.raw_dir_path,
-        output_dir_path=arguments.output_dir_path,
-        new_sessions_dir_path=arguments.new_sessions_dir_path,
-        log_dir_path=arguments.log_dir_path,
-        number_of_jobs=arguments.number_of_jobs,
+        processed_path=processed_path,
+        raw_dir_path=raw_dir_path,
+        output_dir_path=output_dir_path,
+        new_sessions_dir_path=new_sessions_dir_path,
+        log_dir_path=log_dir_path,
+        number_of_jobs=10,
     )
