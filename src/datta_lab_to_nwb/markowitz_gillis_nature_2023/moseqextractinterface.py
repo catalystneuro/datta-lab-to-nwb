@@ -164,7 +164,7 @@ class MoseqExtractInterface(BaseDattaInterface):
             data=H5DataIO(position_data, compression=True),
             timestamps=flipped_series.timestamps,
             reference_frame=metadata["Behavior"]["Position"]["reference_frame"],
-            unit="mm",
+            unit="millimeters",
         )
         position = Position(spatial_series=position_series, name="position")
 
